@@ -9,7 +9,7 @@ mod control_http_client;
 mod control_server;
 mod data_dir;
 mod fw_window;
-mod instance_identity;
+mod launch_config;
 mod native_dialog;
 mod shutdown;
 mod single_instance;
@@ -108,21 +108,18 @@ fn desktop_identifier() -> &'static str {
 
 fn main() {
     let fw_args = parse_fw_args();
-    let desktop_identifier = match instance_identity::resolve_desktop_identifier(desktop_identifier()) {
-        Ok(id) => id,
+    let launch = match launch_config::init() {
+        Ok(config) => config,
         Err(error) => {
             eprintln!("[ai-once] {error}");
             std::process::exit(1);
         }
     };
-    let data_dir_override = match instance_identity::resolve_data_dir_override() {
-        Ok(dir) => dir,
-        Err(error) => {
-            eprintln!("[ai-once] {error}");
-            std::process::exit(1);
-        }
-    };
-    instance_identity::configure_isolated_webview_dir(data_dir_override.as_deref());
+    let desktop_identifier = launch.desktop_identifier(desktop_identifier());
+    if let Err(error) = launch.configure_webview_dir() {
+        eprintln!("[ai-once] {error}");
+        std::process::exit(1);
+    }
     if single_instance::forward_to_existing_instance(&fw_args, &desktop_identifier) {
         return;
     }
