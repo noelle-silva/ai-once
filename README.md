@@ -43,12 +43,12 @@ App 能力 API 的回答会主动使用 Fast Window 统一标准说法。宿主�
 
 ## 多开
 
-同一台机器同时跑多份互不干扰，见 [launch/README.md](launch/README.md)。开发启动用 `npm run tauri:dev`，前端开发服务器端口按启动配置对齐。
+同一台机器同时跑多份互不干扰，见 [launch/README.md](launch/README.md)。开发启动用 `pnpm run tauri:dev`，前端开发服务器端口按启动配置对齐。
 
 ## 构建
 
 ```txt
-npm run build:backend
-npm run build:ui
+pnpm run build:backend
+pnpm run build:ui
 cargo check --manifest-path src-tauri/Cargo.toml
 ```
