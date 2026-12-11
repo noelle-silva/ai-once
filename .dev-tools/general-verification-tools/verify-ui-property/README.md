@@ -35,9 +35,9 @@ node .dev-tools/general-verification-tools/verify-ui-property/run.mjs --backend-
 | `open_create_space_and_cancel` | 3 | 打开新建空间对话框后取消，断言空间数量不变 |
 | `create_space_or_fill_name` | 3 | 打开对话框并填写确定性名称，未达上限时创建，达到上限时取消 |
 | `toggle_settings_dialog` | 2 | 打开「供应商设置」或「应用设置」后关闭 |
+| `reload_page` | 1 | 刷新页面，等待主界面恢复就绪并断言空间数量不变 |
 | `resize_viewport` | 2 | 在多种视口尺寸间切换并等待尺寸生效 |
 | `press_navigation_key` | 2 | 发送 `Tab` / `Shift+Tab` / `Escape` / 方向键等导航按键 |
-| `reload_page` | 1 | 刷新页面并等待主界面恢复就绪 |
 
 权重与随机抽取全部由 `mulberry32(seed)` 驱动，不使用时钟或 `Math.random()`。
 
@@ -49,7 +49,7 @@ node .dev-tools/general-verification-tools/verify-ui-property/run.mjs --backend-
 2. 顶栏与主内容容器仍完整挂载（高度大于 0），页面文本非空，存在可交互按钮；
 3. 水平溢出不超过视口宽度的 2%（最少 24px 容差）；
 4. 未陷入「后台启动失败」错误横幅态；
-5. `reload_page` 后主界面恢复就绪，异常采集器重新生效且无未处理异常。
+5. `reload_page` 后主界面恢复就绪、空间数量保持不变，异常采集器重新生效且无未处理异常。
 
 所有等待均为带上限的条件轮询，不使用盲目 `sleep`。
 

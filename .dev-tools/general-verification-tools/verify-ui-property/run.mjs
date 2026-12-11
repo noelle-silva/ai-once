@@ -296,9 +296,9 @@ const ACTION_WEIGHTS = [
   { name: 'open_create_space_and_cancel', weight: 3 },
   { name: 'create_space_or_fill_name', weight: 3 },
   { name: 'toggle_settings_dialog', weight: 2 },
+  { name: 'reload_page', weight: 1 },
   { name: 'resize_viewport', weight: 2 },
   { name: 'press_navigation_key', weight: 2 },
-  { name: 'reload_page', weight: 1 },
 ]
 
 async function actionOpenCreateSpaceAndCancel(context) {
@@ -377,10 +377,15 @@ async function actionPressNavigationKey(context) {
 
 async function actionReloadPage(context) {
   const { session } = context
+  const spaceCountBefore = evalInPage(session, SPACE_COUNT_EXPRESSION)
   runPlaywrightJson(session, ['reload'])
   evalInPage(session, ENSURE_LISTENERS_EXPRESSION)
   await waitForReady(session)
-  return { reloaded: true }
+  const persisted = await waitFor('刷新后空间列表恢复', async () => {
+    const spaceCount = evalInPage(session, SPACE_COUNT_EXPRESSION)
+    return { ok: spaceCount === spaceCountBefore, state: spaceCount }
+  })
+  return { reloaded: true, spaceCount: persisted.state }
 }
 
 const ACTION_HANDLERS = {
