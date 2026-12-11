@@ -239,23 +239,7 @@ const SPACE_COUNT_EXPRESSION = `() => Array.from(document.querySelectorAll('[ari
 
 const VIEWPORT_EXPRESSION = `() => ({ width: window.innerWidth, height: window.innerHeight })`
 
-const PAGE_STATE_EXPRESSION = `() => {
-  const topbar = document.querySelector('[data-area="topbar"]')
-  const content = document.querySelector('[data-area="content"]')
-  const bodyText = String(document.body?.innerText || '').trim()
-  const root = document.documentElement
-  return {
-    topbarHeight: topbar ? topbar.getBoundingClientRect().height : 0,
-    contentHeight: content ? content.getBoundingClientRect().height : 0,
-    bodyTextLength: bodyText.length,
-    startupFailed: bodyText.includes('后台启动失败'),
-    overflowX: Math.max(0, root.scrollWidth - root.clientWidth),
-    viewportWidth: window.innerWidth,
-    viewportHeight: window.innerHeight,
-    visibleButtons: Array.from(document.querySelectorAll('button')).filter(item => item.offsetParent !== null).length,
-    dialogOpen: !!document.querySelector('[role=dialog]'),
-  }
-}`
+const PAGE_STATE_EXPRESSION = `() => { const topbar = document.querySelector('[data-area=topbar]'); const content = document.querySelector('[data-area=content]'); const bodyText = String(document.body?.innerText || '').trim(); const root = document.documentElement; return { topbarHeight: topbar ? topbar.getBoundingClientRect().height : 0, contentHeight: content ? content.getBoundingClientRect().height : 0, bodyTextLength: bodyText.length, startupFailed: bodyText.includes('后台启动失败'), overflowX: Math.max(0, root.scrollWidth - root.clientWidth), viewportWidth: window.innerWidth, viewportHeight: window.innerHeight, visibleButtons: Array.from(document.querySelectorAll('button')).filter(item => item.offsetParent !== null).length, dialogOpen: !!document.querySelector('[role=dialog]') }; }`
 
 async function waitForReady(session) {
   return waitFor('主界面就绪', async () => {
