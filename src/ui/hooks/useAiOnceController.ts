@@ -2,7 +2,7 @@ import * as React from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { createDirectClient } from '../../backendClient'
+import { createDirectClient, isTauriRuntime, readDevEndpoint } from '../../backendClient'
 import type { AppData, DataDirStatus, DirectClient, DraftImage, FwLaunchInfo, HistoryDoc, HistoryEntry, Provider, Space, Template } from '../../types'
 import {
   DEFAULT_LAUNCH_INFO,
@@ -20,7 +20,20 @@ import {
 } from '../../shared/aiOnceDomain'
 import { createAiOnceUiState, type AiOnceDialog, type AiOnceUiState, type AiOnceView } from '../state'
 
-const appWindow = getCurrentWindow()
+function isBrowserDevMode(): boolean {
+  return import.meta.env.DEV && !isTauriRuntime()
+}
+
+async function readDevDataDirStatus(): Promise<DataDirStatus> {
+  const { dataDir } = await readDevEndpoint()
+  return {
+    dataDir,
+    defaultDataDir: dataDir,
+    configuredDataDir: dataDir,
+    writable: true,
+    error: null,
+  }
+}
 
 export type AiOnceController = {
   state: AiOnceUiState
@@ -136,7 +149,9 @@ export function useAiOnceController(): AiOnceController {
   }, [patchState])
 
   const refreshDataDirStatus = React.useCallback(async () => {
-    const next = await invoke<DataDirStatus>('data_dir_status')
+    const next = isBrowserDevMode()
+      ? await readDevDataDirStatus()
+      : await invoke<DataDirStatus>('data_dir_status')
     patchState({ dataDirStatus: next })
     return next
   }, [patchState])
@@ -189,7 +204,7 @@ export function useAiOnceController(): AiOnceController {
     patchState({ busy: true, error: '', phase: 'starting' })
     let nextClient: DirectClient | null = null
     try {
-      if (options?.restartBackend) await invoke('restart_backend')
+      if (options?.restartBackend && isTauriRuntime()) await invoke('restart_backend')
       nextClient = await createDirectClient()
       clientRef.current = nextClient
       await loadFromClient(nextClient)
@@ -271,17 +286,19 @@ export function useAiOnceController(): AiOnceController {
     let unlisten: (() => void) | null = null
 
     async function init() {
-      const [launchInfo, command] = await Promise.all([
-        invoke<FwLaunchInfo>('fw_launch_info').catch(() => DEFAULT_LAUNCH_INFO),
-        invoke<string | null>('fw_initial_command').catch(() => null),
-      ])
-      if (cancelled) return
-      patchState({ launchInfo })
-      if (command) handleRuntimeCommand(command, 'initial')
-      unlisten = await listen<{ command?: string }>('fw-app-command', event => {
-        handleRuntimeCommand(event.payload?.command, 'runtime')
-      })
-      await invoke('app_ready').catch(() => {})
+      if (isTauriRuntime()) {
+        const [launchInfo, command] = await Promise.all([
+          invoke<FwLaunchInfo>('fw_launch_info').catch(() => DEFAULT_LAUNCH_INFO),
+          invoke<string | null>('fw_initial_command').catch(() => null),
+        ])
+        if (cancelled) return
+        patchState({ launchInfo })
+        if (command) handleRuntimeCommand(command, 'initial')
+        unlisten = await listen<{ command?: string }>('fw-app-command', event => {
+          handleRuntimeCommand(event.payload?.command, 'runtime')
+        })
+        await invoke('app_ready').catch(() => {})
+      }
       await refreshDataDirStatus().catch(error => {
         patchState({ error: errorMessage(error, '读取数据目录状态失败') })
       })
@@ -380,6 +397,10 @@ export function useAiOnceController(): AiOnceController {
   }, [applyData, patchState])
 
   const pickDataDir = React.useCallback(async () => {
+    if (!isTauriRuntime()) {
+      patchState({ error: '浏览器开发模式不支持切换数据目录' })
+      return
+    }
     patchState({ busy: true, error: '' })
     try {
       const picked = await invoke<DataDirStatus | null>('pick_data_dir')
@@ -706,12 +727,19 @@ export function useAiOnceController(): AiOnceController {
     if (index > 0) await loadHistoryEntry(entries[index - 1])
   }, [loadHistoryEntry])
 
-  const windowActions = React.useMemo(() => ({
-    startDragging: () => appWindow.startDragging(),
-    minimize: () => appWindow.minimize(),
-    toggleMaximize: () => appWindow.toggleMaximize(),
-    closeToTray: () => invoke<void>('hide_to_tray'),
-  }), [])
+  const windowActions = React.useMemo(() => {
+    if (!isTauriRuntime()) {
+      const noop = async () => {}
+      return { startDragging: noop, minimize: noop, toggleMaximize: noop, closeToTray: noop }
+    }
+    const appWindow = getCurrentWindow()
+    return {
+      startDragging: () => appWindow.startDragging(),
+      minimize: () => appWindow.minimize(),
+      toggleMaximize: () => appWindow.toggleMaximize(),
+      closeToTray: () => invoke<void>('hide_to_tray'),
+    }
+  }, [])
 
   return {
     state,

@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client'
 import { invoke } from '@tauri-apps/api/core'
+import { isTauriRuntime } from './backendClient'
 import { AiOnceApp } from './ui/App'
 
 function mount() {
@@ -25,5 +26,5 @@ try {
   mount()
 } catch (error) {
   document.body.textContent = String((error as { message?: string })?.message || error || 'AI Once 加载失败')
-  void invoke('app_ready').catch(() => {})
+  if (isTauriRuntime()) void invoke('app_ready').catch(() => {})
 }
