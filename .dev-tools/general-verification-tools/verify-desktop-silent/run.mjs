@@ -373,7 +373,7 @@ $appProcesses = @(Get-CimInstance Win32_Process -Filter "Name = 'ai-once.exe'" |
     $_.ExecutablePath -and $_.ExecutablePath.StartsWith($appDir, [System.StringComparison]::OrdinalIgnoreCase)
 })
 $pids = [uint32[]]@($appProcesses | ForEach-Object { [uint32]$_.ProcessId })
-$windows = if ($pids.Count -gt 0) { @(AiOnceWindowProbe::Collect($pids)) } else { @() }
+$windows = if ($pids.Count -gt 0) { @([AiOnceWindowProbe]::Collect($pids)) } else { @() }
 $infraClasses = @('Tao Thread Event Target', 'IME', 'MSCTFIME UI')
 $visibleAppWindows = @($windows | Where-Object { $_.visible -and ($infraClasses -notcontains $_.className) })
 $tauriWindows = @($windows | Where-Object { $_.className -eq 'Tauri Window' })
@@ -384,7 +384,7 @@ if ($pids.Count -gt 0) {
 foreach ($proc in @(Get-Process -Id $pids -ErrorAction SilentlyContinue)) {
     $handle = $proc.MainWindowHandle
     $className = ''
-    if ($handle -ne [IntPtr]::Zero) { $className = AiOnceWindowProbe::ClassNameOf($handle.ToInt64()) }
+    if ($handle -ne [IntPtr]::Zero) { $className = [AiOnceWindowProbe]::ClassNameOf($handle.ToInt64()) }
     $mainWindowHandles += [pscustomobject]@{ pid = $proc.Id; handle = $handle.ToInt64(); className = $className }
 }
 }
