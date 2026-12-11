@@ -50,7 +50,7 @@ func (s *service) refreshModels(ctx context.Context, providerID string) (AppData
 		}
 		return data, err
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	body, _ := io.ReadAll(io.LimitReader(res.Body, 4<<20))
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return data, fmt.Errorf("models HTTP %d: %s", res.StatusCode, string(body))
@@ -190,7 +190,7 @@ func callChatCompletion(ctx context.Context, p Provider, payload map[string]any,
 		}
 		return "", err
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	body, _ := io.ReadAll(io.LimitReader(res.Body, 8<<20))
 	var raw map[string]any
 	_ = json.Unmarshal(body, &raw)

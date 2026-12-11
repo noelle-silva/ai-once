@@ -2,8 +2,8 @@ use std::env;
 use std::fs;
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -21,7 +21,8 @@ const INSTANCE_STATE_FILE: &str = "single-instance.json";
 const STATE_MAX_AGE_MS: u64 = 12 * 60 * 60 * 1000;
 const STATE_REFRESH_INTERVAL_MS: u64 = 5 * 60 * 1000;
 
-static STOP_INSTANCE_STATE_REFRESH: AtomicBool = AtomicBool::new(false);
+// 事件通知式停止信号：关闭时立即唤醒刷新线程退出，而不是等定时器自然到期。
+static INSTANCE_STATE_REFRESH_STOP: Mutex<Option<mpsc::Sender<()>>> = Mutex::new(None);
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -76,15 +77,24 @@ pub(crate) fn start_single_instance_server(
             announce_to_stdout: false,
         },
     )?;
-    STOP_INSTANCE_STATE_REFRESH.store(false, Ordering::Release);
     write_instance_state(&endpoint, desktop_identifier)?;
     start_instance_state_refresh(endpoint, desktop_identifier.to_string());
     Ok(())
 }
 
 pub(crate) fn remove_current_instance_state(desktop_identifier: &str) {
-    STOP_INSTANCE_STATE_REFRESH.store(true, Ordering::Release);
+    request_instance_state_refresh_stop();
     remove_instance_state(desktop_identifier);
+}
+
+fn request_instance_state_refresh_stop() {
+    let Ok(mut slot) = INSTANCE_STATE_REFRESH_STOP.lock() else {
+        eprintln!("[ai-once] 单实例状态刷新停止信号锁不可用");
+        return;
+    };
+    if let Some(stop_tx) = slot.take() {
+        let _ = stop_tx.send(());
+    }
 }
 
 fn forwarded_action(args: &FwArgs) -> &'static str {
@@ -123,12 +133,19 @@ fn write_instance_state(
 }
 
 fn start_instance_state_refresh(endpoint: ControlEndpoint, desktop_identifier: String) {
+    let (stop_tx, stop_rx) = mpsc::channel::<()>();
+    {
+        let mut slot = INSTANCE_STATE_REFRESH_STOP
+            .lock()
+            .expect("单实例状态刷新停止信号锁不可用");
+        *slot = Some(stop_tx);
+    }
     let _ = thread::Builder::new()
         .name("fw-ai-once-single-instance-state".to_string())
         .spawn(move || loop {
-            thread::sleep(Duration::from_millis(STATE_REFRESH_INTERVAL_MS));
-            if STOP_INSTANCE_STATE_REFRESH.load(Ordering::Acquire) {
-                break;
+            match stop_rx.recv_timeout(Duration::from_millis(STATE_REFRESH_INTERVAL_MS)) {
+                Ok(()) | Err(RecvTimeoutError::Disconnected) => break,
+                Err(RecvTimeoutError::Timeout) => {}
             }
             if let Err(error) = write_instance_state(&endpoint, &desktop_identifier) {
                 eprintln!("[ai-once] 刷新单实例状态失败: {error}");

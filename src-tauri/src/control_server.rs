@@ -377,7 +377,7 @@ fn write_control_response(stream: &mut TcpStream, status: u16, body: serde_json:
     let payload = body.to_string();
     let head = format!(
         "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-        payload.as_bytes().len(),
+        payload.len(),
     );
     let _ = stream.write_all(head.as_bytes());
     let _ = stream.write_all(payload.as_bytes());
