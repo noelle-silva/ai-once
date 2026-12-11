@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/gorilla/websocket"
 )
@@ -17,6 +20,7 @@ import (
 const (
 	controlActionInvokeCapability       = "invokeCapability"
 	controlActionQueryCapabilityOptions = "queryCapabilityOptions"
+	forwardTimeoutHeader                = "X-FW-Timeout-Ms"
 )
 
 type rpcServer struct {
@@ -222,14 +226,25 @@ func (s *rpcServer) handleControl(w http.ResponseWriter, r *http.Request) {
 	if !s.authorizeControlRequest(w, r) {
 		return
 	}
+	forwardTimeout, hasForwardTimeout, err := parseForwardTimeout(r)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	var body controlRequestBody
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "控制请求不是有效 JSON")
 		return
 	}
 
+	requestCtx := r.Context()
+	if hasForwardTimeout {
+		var cancel context.CancelFunc
+		requestCtx, cancel = context.WithTimeout(requestCtx, forwardTimeout)
+		defer cancel()
+	}
+
 	var result any
-	var err error
 	switch strings.TrimSpace(body.Action) {
 	case controlActionInvokeCapability:
 		input, inputErr := requiredControlText(body.Input, "input")
@@ -237,7 +252,7 @@ func (s *rpcServer) handleControl(w http.ResponseWriter, r *http.Request) {
 			writeJSONError(w, http.StatusBadRequest, inputErr.Error())
 			return
 		}
-		result, err = invokeCapability(r.Context(), s.svc, capabilityInvokeRequest{
+		result, err = invokeCapability(requestCtx, s.svc, capabilityInvokeRequest{
 			CapabilityID: body.CapabilityID,
 			Input:        input,
 			Config:       body.Config,
@@ -257,6 +272,20 @@ func (s *rpcServer) handleControl(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSONResponse(w, http.StatusOK, result)
+}
+
+// parseForwardTimeout 解析宿主透传的超时预算；缺省时返回 hasTimeout=false，
+// 由 callChatCompletion 按用户配置的 ModelRequestTimeoutSeconds 权威裁决。
+func parseForwardTimeout(r *http.Request) (timeout time.Duration, hasTimeout bool, err error) {
+	raw := strings.TrimSpace(r.Header.Get(forwardTimeoutHeader))
+	if raw == "" {
+		return 0, false, nil
+	}
+	ms, parseErr := strconv.ParseInt(raw, 10, 64)
+	if parseErr != nil || ms <= 0 || ms > math.MaxInt64/int64(time.Millisecond) {
+		return 0, false, errors.New("X-FW-Timeout-Ms 必须是正整数毫秒")
+	}
+	return time.Duration(ms) * time.Millisecond, true, nil
 }
 
 func requiredControlText(value *string, field string) (string, error) {
