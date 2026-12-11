@@ -4,6 +4,46 @@ import type { BackendEndpoint, DirectClient, DirectRequestOptions } from './type
 
 type PendingRequest = { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout>; cleanup?: () => void }
 
+export type DevEndpoint = { url: string; token: string; dataDir: string }
+
+/** 判断当前渲染环境是否由 Tauri 宿主托管；浏览器开发模式返回 false。 */
+export function isTauriRuntime(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+}
+
+/** 读取 Vite 开发服务器提供的只读桥接信息；仅在浏览器开发模式调用。 */
+export async function readDevEndpoint(): Promise<DevEndpoint> {
+  const response = await fetch('/__ai_once_dev_endpoint', { cache: 'no-store' })
+  if (!response.ok) throw new Error(`开发桥接端点不可用（HTTP ${response.status}）`)
+  const payload = (await response.json()) as Partial<DevEndpoint>
+  if (typeof payload.url !== 'string' || !payload.url.startsWith('ws://127.0.0.1:')) {
+    throw new Error('开发桥接端点返回的 url 不合法')
+  }
+  if (typeof payload.token !== 'string' || !payload.token) {
+    throw new Error('开发桥接端点返回的 token 缺失')
+  }
+  if (typeof payload.dataDir !== 'string' || !payload.dataDir) {
+    throw new Error('开发桥接端点返回的 dataDir 缺失')
+  }
+  return { url: payload.url, token: payload.token, dataDir: payload.dataDir }
+}
+
+function isBrowserDevMode(): boolean {
+  return import.meta.env.DEV && !isTauriRuntime()
+}
+
+async function resolveBackendEndpoint(): Promise<BackendEndpoint> {
+  if (!isBrowserDevMode()) return invoke<BackendEndpoint>('backend_endpoint')
+  const endpoint = await readDevEndpoint()
+  return {
+    mode: 'direct',
+    transport: 'local-websocket',
+    url: endpoint.url,
+    token: endpoint.token,
+    protocolVersion: 1,
+  }
+}
+
 const OPEN_TIMEOUT_MS = 15_000
 const DEFAULT_REQUEST_TIMEOUT_MS = appRequestTimeoutMs()
 const RECONNECT_DELAY_MS = 300
@@ -144,7 +184,7 @@ class AiOnceDirectClient implements DirectClient {
   }
 
   private async connect(): Promise<void> {
-    const endpoint = await invoke<BackendEndpoint>('backend_endpoint')
+    const endpoint = await resolveBackendEndpoint()
     const ws = new WebSocket(endpointUrlWithToken(endpoint))
     this.ws = ws
     ws.addEventListener('message', event => this.handleMessage(event))

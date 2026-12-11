@@ -8,6 +8,37 @@
 
 - `launch.example.json`：示例，进 git。花括号里的是占位，开分支时由 eucli-cf 替换成这个分支的值。
 - `launch.local.json`：真正生效的那份，不进 git。开分支时自动生成；手工使用时把示例复制过来，把占位换成实际的值。
+- `eucli-inst.toml`：轻量快检档的 `eucli-inst` 隔离托管清单（Go 侧车 + Vite 开发服务器）。
+- `eucli-inst-desktop.toml`：完整静默实机档的 `eucli-inst` 隔离托管清单（隔离桌面副本 + WebView2 CDP）。
+
+## 隔离托管清单
+
+两份清单都由 `eucli-inst` 在临时租约内渲染并托管，端口、目录与实例名通过模板变量注入，
+所有运行数据只落在租约目录，不写入源码仓。
+
+| 清单 | 命名端口 | 隔离子目录 | 模板变量 |
+| --- | --- | --- | --- |
+| `eucli-inst.toml` | `web` | `data`、`temp`、`logs`、`evidence` | `backend_exe`：最新 `ai-once-backend.exe` 路径 |
+| `eucli-inst-desktop.toml` | `cdp` | `data`、`temp`、`logs`、`user_data`、`evidence` | `app_dir`：包含 `ai-once.exe` 的装配目录 |
+
+模板变量由命令行注入，例如：
+
+```powershell
+eucli-inst run --manifest launch/eucli-inst.toml --var backend_exe=<path> -- node <script> --inner
+eucli-inst run --manifest launch/eucli-inst-desktop.toml --var app_dir=<path> -- node <script> --inner
+```
+
+两份清单均声明 `[protect] paths = ["data"]` 与 `git_clean = true`，执行托管验收前需先把工作树
+改动提交干净。离线校验：
+
+```powershell
+eucli-inst validate --manifest launch/eucli-inst.toml
+eucli-inst validate --manifest launch/eucli-inst-desktop.toml
+```
+
+对应的自动化验收原子见
+[verify-ui-light](../.dev-tools/general-verification-tools/verify-ui-light/README.md) 与
+[verify-desktop-silent](../.dev-tools/general-verification-tools/verify-desktop-silent/README.md)。
 
 ## 配置项
 
