@@ -38,7 +38,7 @@ func normalizeSpaceHistorySettings(settings SpaceHistorySettings, global History
 func effectiveHistory(space Space, global HistorySettings) effectiveHistorySettings {
 	global = normalizeHistorySettings(global)
 	if !space.History.Override {
-		return effectiveHistorySettings{Enabled: global.Enabled, Limit: global.Limit}
+		return effectiveHistorySettings(global)
 	}
 	space.History = normalizeSpaceHistorySettings(space.History, global)
 	return effectiveHistorySettings{Enabled: space.History.Enabled, Limit: space.History.Limit}

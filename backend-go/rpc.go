@@ -74,7 +74,7 @@ func (s *rpcServer) handleWS(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	connCtx, cancelConn := context.WithCancel(r.Context())
 	defer cancelConn()
 	var writeMu sync.Mutex
@@ -196,7 +196,10 @@ func (s *rpcServer) dispatch(ctx context.Context, method string, params json.Raw
 func writeJSONResponse(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(v)
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		// 响应头与状态码已写出，无法再回写错误响应；记录到标准错误便于定位。
+		fmt.Fprintf(os.Stderr, "写入 JSON 响应失败: %v\n", err)
+	}
 }
 
 func writeJSONError(w http.ResponseWriter, status int, message string) {
