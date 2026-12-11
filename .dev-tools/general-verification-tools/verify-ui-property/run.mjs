@@ -31,7 +31,7 @@ const DEFAULT_STEPS = 24
 const MIN_STEPS = 1
 const MAX_STEPS = 500
 const MAX_SPACES = 8
-const SEED_LIMIT = 0xffffffff
+const SEED_LIMIT = Number.MAX_SAFE_INTEGER
 
 const HELP_TEXT = `界面级随机属性探索（verify-ui-property）
 
@@ -39,7 +39,7 @@ const HELP_TEXT = `界面级随机属性探索（verify-ui-property）
   node .dev-tools/general-verification-tools/verify-ui-property/run.mjs [选项]
 
 选项：
-  --seed <safeInt>      伪随机种子（0..4294967295），默认 ${DEFAULT_SEED}
+  --seed <safeInt>      非负安全整数伪随机种子，默认 ${DEFAULT_SEED}
   --steps <1..${MAX_STEPS}>  随机交互步数，默认 ${DEFAULT_STEPS}
   --backend-exe <path>  复用指定 ai-once-backend.exe；缺省在 os.tmpdir() 现场编译并在结束后清理
   -h, --help            显示本帮助

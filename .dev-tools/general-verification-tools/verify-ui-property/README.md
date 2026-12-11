@@ -16,7 +16,7 @@ node .dev-tools/general-verification-tools/verify-ui-property/run.mjs --backend-
 
 | 参数 | 说明 |
 | --- | --- |
-| `--seed <safeInt>` | 伪随机种子，取值 `0..4294967295`，默认 `20261210` |
+| `--seed <safeInt>` | 非负安全整数伪随机种子，默认 `20261210`；内部以低 32 位驱动 Mulberry32 |
 | `--steps <1..500>` | 随机交互步数，默认 `24` |
 | `--backend-exe <path>` | 复用指定 `ai-once-backend.exe`；缺省在 `os.tmpdir()` 现场编译并在结束后清理 |
 | `-h` / `--help` | 显示帮助 |
