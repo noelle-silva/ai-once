@@ -186,6 +186,9 @@ func callChatCompletion(ctx context.Context, p Provider, payload map[string]any,
 			return "", context.Canceled
 		}
 		if errors.Is(err, context.DeadlineExceeded) {
+			if ctx.Err() == context.DeadlineExceeded {
+				return "", errors.New("能力调用超出上游超时预算")
+			}
 			return "", fmt.Errorf("AI 请求超时（%d 秒）", int(timeout/time.Second))
 		}
 		return "", err
